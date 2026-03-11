@@ -1,12 +1,11 @@
-use std::{
-    collections::{HashMap, HashSet},
-    str::FromStr,
-};
-
 use rand::{Rng, SeedableRng};
 use rand_pcg::Pcg64;
 use rayon::iter::{IntoParallelIterator, IntoParallelRefIterator, ParallelIterator};
 use serde_derive::Serialize;
+use std::{
+    collections::{HashMap, HashSet},
+    str::FromStr,
+};
 use structopt::StructOpt;
 
 type WeightEncoding = u32;
@@ -126,6 +125,9 @@ struct Parameters {
     #[structopt(short = "k", long, default_value = "1")]
     runs: u32,
 
+    #[structopt(short = "R", long)]
+    no_rejects: bool,
+
     #[structopt(short = "r", long, default_value = "100")]
     repetitions: u32,
 
@@ -148,6 +150,7 @@ struct Result {
     completion_run: Option<u64>,
     constraints: Constraints,
     runtime_ms: u64,
+    no_rejects: bool,
 }
 
 fn valid_encodings(
@@ -216,8 +219,22 @@ fn compute_frequency_counts(
             } else {
                 for _ in 0..num_steps {
                     let node_id = rng.gen_range(0..params.nodes);
-                    let weight = rng.gen_range(params.min_weight..=params.max_weight);
-                    node.try_update(node_id, weight, params.constraints);
+                    loop {
+                        let weight = if params.no_rejects {
+                            let lower = node.weights[node_id] as i32 - node.total_weight;
+                            let lower = (params.min_weight as i32).max(lower) as WeightType;
+                            rng.gen_range(lower..=params.max_weight)
+                        } else {
+                            rng.gen_range(params.min_weight..=params.max_weight)
+                        };
+                        let success = node.try_update(node_id, weight, params.constraints);
+
+                        if !params.no_rejects || success {
+                            // we can have non-successful updates in the `no_rejects` case as additional
+                            // constraints may kick in (e.g., nested cycles)
+                            break;
+                        }
+                    }
                 }
                 node.encode(params.nodes, params.min_weight, params.max_weight)
             }
@@ -317,6 +334,7 @@ fn main() {
                 completion_run,
                 constraints: params.constraints,
                 runtime_ms,
+                no_rejects: params.no_rejects,
             };
 
             eprintln!("{}", serde_json::to_string(&result).unwrap());

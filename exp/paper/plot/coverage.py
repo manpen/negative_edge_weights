@@ -27,11 +27,13 @@ data["normalized"] = data["completion_run"] / data["opt_conv_mean"]
 data["steps_per_node"] = data["steps"] / data["nodes"]
 nlabel=r"\sc Nodes"
 data[nlabel] = data["nodes"]
+rlabel=r"\sc Chain"
+data[rlabel] = data["no_rejects"].map({False: "With Rejects", True: "No Rejects"})
 
 fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(6, 3), sharex=True, height_ratios=[3,2])
 
-sns.lineplot(data=data[data.steps > 0], x="steps_per_node", y="normalized", hue=nlabel, style=nlabel, ax=ax1)
-bottom = sns.lineplot(data=data[data.steps > 0], x="steps_per_node", y="frac_coverage", hue=nlabel, style=nlabel, ax=ax2)
+sns.lineplot(data=data[data.steps > 0], x="steps_per_node", y="normalized", hue=nlabel, style=rlabel, ax=ax1)
+bottom = sns.lineplot(data=data[data.steps > 0], x="steps_per_node", y="frac_coverage", hue=nlabel, style=rlabel, ax=ax2)
 bottom.legend_.remove()
 
 plt.xlabel(r"\textsc{MCMC steps per node}")
